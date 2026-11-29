@@ -1,0 +1,96 @@
+import { Hospital } from '../types';
+
+export const DEMO_HOSPITALS: Hospital[] = [
+  {
+    id: 'hosp_apollo_01',
+    name: 'Apollo Health City',
+    slug: 'apollo-city',
+    logo: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=128&auto=format&fit=crop&q=80',
+    primaryColor: '#0f766e', // Deep Teal
+    address: {
+      street: 'Road No 72, Film Nagar, Jubilee Hills',
+      city: 'Hyderabad',
+      state: 'Telangana',
+      zip: '500096',
+      country: 'India',
+    },
+    phone: '+91 40 2360 7777',
+    emergencyNumber: '+91 1066',
+    timezone: 'Asia/Kolkata',
+    languages: ['English', 'Telugu', 'Hindi'],
+    consultationFeeDefaults: {
+      general: 800,
+      specialist: 1500,
+      followUp: 500,
+      currency: 'INR',
+    },
+    workingDays: [
+      { day: 'Monday', openTime: '08:00', closeTime: '20:00', isClosed: false },
+      { day: 'Tuesday', openTime: '08:00', closeTime: '20:00', isClosed: false },
+      { day: 'Wednesday', openTime: '08:00', closeTime: '20:00', isClosed: false },
+      { day: 'Thursday', openTime: '08:00', closeTime: '20:00', isClosed: false },
+      { day: 'Friday', openTime: '08:00', closeTime: '20:00', isClosed: false },
+      { day: 'Saturday', openTime: '08:00', closeTime: '18:00', isClosed: false },
+      { day: 'Sunday', openTime: '09:00', closeTime: '13:00', isClosed: false },
+    ],
+    cancellationPolicy: {
+      cutoffHours: 2,
+      refundPercentage: 100,
+      allowSelfCancellation: true,
+      notes: 'No cancellations allowed within 2 hours of the scheduled OPD consultation.',
+    },
+    reminderSettings: {
+      channels: ['sms', 'whatsapp'],
+      leadTimeHours: [24, 2],
+      enabled: true,
+    },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+  {
+    id: 'hosp_metro_02',
+    name: 'Metro Memorial Care',
+    slug: 'metro-care',
+    logo: 'https://images.unsplash.com/photo-1586773860418-d37222d8fce3?w=128&auto=format&fit=crop&q=80',
+    primaryColor: '#1d4ed8', // Royal Blue
+    address: {
+      street: 'Plot 42, Hitech City Main Road, Madhapur',
+      city: 'Hyderabad',
+      state: 'Telangana',
+      zip: '500081',
+      country: 'India',
+    },
+    phone: '+91 40 4455 6677',
+    emergencyNumber: '+91 108',
+    timezone: 'Asia/Kolkata',
+    languages: ['English', 'Telugu', 'Urdu'],
+    consultationFeeDefaults: {
+      general: 600,
+      specialist: 1200,
+      followUp: 400,
+      currency: 'INR',
+    },
+    workingDays: [
+      { day: 'Monday', openTime: '09:00', closeTime: '21:00', isClosed: false },
+      { day: 'Tuesday', openTime: '09:00', closeTime: '21:00', isClosed: false },
+      { day: 'Wednesday', openTime: '09:00', closeTime: '21:00', isClosed: false },
+      { day: 'Thursday', openTime: '09:00', closeTime: '21:00', isClosed: false },
+      { day: 'Friday', openTime: '09:00', closeTime: '21:00', isClosed: false },
+      { day: 'Saturday', openTime: '09:00', closeTime: '17:00', isClosed: false },
+      { day: 'Sunday', openTime: '00:00', closeTime: '00:00', isClosed: true },
+    ],
+    cancellationPolicy: {
+      cutoffHours: 4,
+      refundPercentage: 80,
+      allowSelfCancellation: true,
+      notes: 'Cancellations must be completed at least 4 hours in advance.',
+    },
+    reminderSettings: {
+      channels: ['sms', 'email'],
+      leadTimeHours: [48, 12],
+      enabled: true,
+    },
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+];

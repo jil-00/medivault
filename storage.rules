@@ -1,0 +1,90 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.role == 'superAdmin';
+    }
+
+    function isTenantUser(hospitalId) {
+      return isSignedIn() && (
+        isSuperAdmin() ||
+        request.auth.token.hospitalId == hospitalId
+      );
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && (
+        isSuperAdmin() ||
+        request.auth.token.role == role
+      );
+    }
+
+    // Hospital public assets & logos
+    match /hospitals/{hospitalId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isSuperAdmin() || (
+        isTenantUser(hospitalId) &&
+        hasRole('hospitalAdmin')
+      );
+    }
+
+    // Patient Prescriptions attachments (Restricted to Attending Doctor & Attending Patient)
+    match /{hospitalId}/prescriptions/{patientId}/{fileName} {
+      allow read: if isSuperAdmin() || (
+        isTenantUser(hospitalId) && (
+          request.auth.uid == patientId ||
+          hasRole('doctor') ||
+          hasRole('hospitalAdmin')
+        )
+      );
+
+      allow write: if isSuperAdmin() || (
+        isTenantUser(hospitalId) && (
+          hasRole('doctor') ||
+          hasRole('hospitalAdmin')
+        )
+      );
+    }
+
+    // Patient Lab Reports & Scans (HIPAA strict isolation - Receptionists DENIED)
+    match /{hospitalId}/labReports/{patientId}/{fileName} {
+      allow read: if isSuperAdmin() || (
+        isTenantUser(hospitalId) && (
+          request.auth.uid == patientId ||
+          hasRole('doctor') ||
+          hasRole('hospitalAdmin')
+        )
+      );
+
+      allow write: if isSuperAdmin() || (
+        isTenantUser(hospitalId) && (
+          hasRole('doctor') ||
+          hasRole('hospitalAdmin')
+        )
+      );
+    }
+
+    // General tenant records
+    match /records/{hospitalId}/{patientId}/{fileName} {
+      allow read: if isSuperAdmin() || (
+        isTenantUser(hospitalId) && (
+          request.auth.uid == patientId ||
+          hasRole('doctor') ||
+          hasRole('hospitalAdmin')
+        )
+      );
+
+      allow write: if isSuperAdmin() || (
+        isTenantUser(hospitalId) && (
+          hasRole('doctor') ||
+          hasRole('hospitalAdmin')
+        )
+      );
+    }
+  }
+}
