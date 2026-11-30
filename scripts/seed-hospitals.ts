@@ -37,7 +37,7 @@ async function main() {
   if (!isProd) {
     const isOnline = await checkEmulatorOnline(emulatorHost, firestorePort);
     if (!isOnline) {
-      // eslint-disable-next-line no-console
+       
       console.warn(
         `⚠️ Firestore Emulator is not running at ${emulatorHost}:${firestorePort}.\n` +
         `Start the emulators first using: npm run dev:emulators\n` +
@@ -56,11 +56,11 @@ async function main() {
 
   if (!isProd) {
     connectFirestoreEmulator(db, emulatorHost, firestorePort);
-    // eslint-disable-next-line no-console
+     
     console.log(`📡 Connected to Firestore Emulator at ${emulatorHost}:${firestorePort}`);
   }
 
-  // eslint-disable-next-line no-console
+   
   console.log('🏥 Seeding MediVault Demo Hospitals...');
 
   for (const hospitalData of DEMO_HOSPITALS) {
@@ -68,16 +68,16 @@ async function main() {
     const ref = doc(db, 'hospitals', validated.id);
     await setDoc(ref, validated, { merge: true });
 
-    // eslint-disable-next-line no-console
+     
     console.log(`✅ Seeded: ${validated.name} (${validated.id}) -> Slug: /h/${validated.slug}`);
   }
 
-  // eslint-disable-next-line no-console
+   
   console.log('🎉 Seed complete! 2 demo hospitals created with strict isolation.');
 }
 
 main().catch((err) => {
-  // eslint-disable-next-line no-console
+   
   console.error('❌ Failed to seed hospitals:', err);
   process.exit(1);
 });

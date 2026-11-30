@@ -28,5 +28,12 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
     },
+  },
+  {
+    // Context modules legitimately export both a provider component and a hook.
+    files: ['src/contexts/**/*.tsx', 'src/i18n/**/*.ts'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
   }
 );

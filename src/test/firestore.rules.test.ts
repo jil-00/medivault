@@ -1,4 +1,4 @@
-import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import {
   initializeTestEnvironment,
   assertFails,
@@ -41,7 +41,9 @@ describe('Firestore Multi-Tenant & RBAC Security Rules', () => {
   beforeAll(async () => {
     emulatorActive = await isEmulatorReachable(8080);
     if (!emulatorActive) {
-      // eslint-disable-next-line no-console
+      if (process.env.REQUIRE_FIRESTORE_EMULATOR === '1') {
+        throw new Error('Firestore emulator is not reachable on 127.0.0.1:8080');
+      }
       console.warn('⚠️ Firestore emulator offline. Run `npm run test:rules` with live emulator to execute.');
       return;
     }
@@ -458,6 +460,117 @@ describe('Firestore Multi-Tenant & RBAC Security Rules', () => {
       if (!db) return;
 
       await assertSucceeds(getDoc(doc(db, 'appointments', 'apt_apollo_01')));
+    });
+  });
+
+  // =========================================================================
+  // 6. PER-HOSPITAL PATIENT PROFILES (one person, two tenants)
+  // =========================================================================
+  describe('Rule: Per-Hospital Patient Profiles', () => {
+    const patientUid = 'pat_shared_01';
+    const apolloKey = `hosp_apollo_01__${patientUid}`;
+    const metroKey = `hosp_metro_02__${patientUid}`;
+
+    const seedBothProfiles = async () => {
+      if (!testEnv) return;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const adminDb = context.firestore();
+        await setDoc(doc(adminDb, 'patients', apolloKey), {
+          uid: patientUid,
+          hospitalId: 'hosp_apollo_01',
+          name: 'Ananya Apollo',
+          phone: '+919876500001',
+        });
+        await setDoc(doc(adminDb, 'patients', metroKey), {
+          uid: patientUid,
+          hospitalId: 'hosp_metro_02',
+          name: 'Ananya Metro',
+          phone: '+919876500002',
+        });
+      });
+    };
+
+    it('keeps a separate profile per hospital and never overwrites the other', async () => {
+      await seedBothProfiles();
+      const db = getDb(patientUid, { role: 'patient', hospitalId: 'hosp_apollo_01' });
+      if (!db || !testEnv) return;
+
+      const apollo = await assertSucceeds(getDoc(doc(db, 'patients', apolloKey)));
+      const metro = await assertSucceeds(getDoc(doc(db, 'patients', metroKey)));
+      expect(apollo.data()?.name).toBe('Ananya Apollo');
+      expect(metro.data()?.name).toBe('Ananya Metro');
+
+      // Saving at Apollo must not touch the Metro document.
+      await assertSucceeds(
+        setDoc(doc(db, 'patients', apolloKey), { name: 'Ananya Reddy (Apollo)' }, { merge: true })
+      );
+
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const adminDb = context.firestore();
+        const apolloAfter = await getDoc(doc(adminDb, 'patients', apolloKey));
+        const metroAfter = await getDoc(doc(adminDb, 'patients', metroKey));
+        expect(apolloAfter.data()?.name).toBe('Ananya Reddy (Apollo)');
+        expect(metroAfter.data()?.name).toBe('Ananya Metro');
+        expect(metroAfter.data()?.hospitalId).toBe('hosp_metro_02');
+      });
+    });
+
+    it('DENIES Apollo staff reading the same patient profile at Metro', async () => {
+      await seedBothProfiles();
+      const db = getDb('doctor_apollo_uid', {
+        role: 'doctor',
+        hospitalId: 'hosp_apollo_01',
+        doctorId: 'doc_apollo_01',
+      });
+      if (!db) return;
+
+      await assertSucceeds(getDoc(doc(db, 'patients', apolloKey)));
+      await assertFails(getDoc(doc(db, 'patients', metroKey)));
+    });
+
+    it('DENIES a profile written under a key that does not encode hospital and uid', async () => {
+      const db = getDb(patientUid, { role: 'patient', hospitalId: 'hosp_apollo_01' });
+      if (!db) return;
+
+      await assertFails(
+        setDoc(doc(db, 'patients', patientUid), {
+          uid: patientUid,
+          hospitalId: 'hosp_apollo_01',
+          name: 'Wrong Key',
+        })
+      );
+      await assertFails(
+        setDoc(doc(db, 'patients', 'hosp_apollo_01__someone_else'), {
+          uid: patientUid,
+          hospitalId: 'hosp_apollo_01',
+          name: 'Cross-key write',
+        })
+      );
+    });
+
+    it('ALLOWS a receptionist to register a walk-in profile in their own hospital', async () => {
+      const db = getDb('reception_apollo_uid', {
+        role: 'receptionist',
+        hospitalId: 'hosp_apollo_01',
+      });
+      if (!db) return;
+
+      await assertSucceeds(
+        setDoc(doc(db, 'patients', 'hosp_apollo_01__walkin_1234'), {
+          uid: 'walkin_1234',
+          hospitalId: 'hosp_apollo_01',
+          name: 'Walk In',
+          isWalkIn: true,
+        })
+      );
+      await assertFails(
+        setDoc(doc(db, 'patients', 'hosp_metro_02__walkin_5678'), {
+          uid: 'walkin_5678',
+          hospitalId: 'hosp_metro_02',
+          name: 'Other Tenant',
+          isWalkIn: true,
+        })
+      );
     });
   });
 

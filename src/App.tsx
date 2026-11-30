@@ -14,6 +14,18 @@ import { AdminSettingsPage } from './features/admin/pages/AdminSettingsPage';
 import { AdminAuditLogsPage } from './features/admin/pages/AdminAuditLogsPage';
 import { BookingPage } from './features/appointments/pages/BookingPage';
 import { MyAppointmentsPage } from './features/appointments/pages/MyAppointmentsPage';
+import { DoctorWorkspacePage } from './features/doctor/pages/DoctorWorkspacePage';
+import { DoctorSchedulePage } from './features/doctor/pages/DoctorSchedulePage';
+import { HealthRecordsPage } from './features/records/pages/HealthRecordsPage';
+import { PatientProfilePage } from './features/patients/pages/PatientProfilePage';
+import { CheckInPage } from './features/reception/pages/CheckInPage';
+import { PaymentsPage } from './features/payments/pages/PaymentsPage';
+import { RatingsPage } from './features/ratings/pages/RatingsPage';
+import { AnalyticsPage } from './features/analytics/pages/AnalyticsPage';
+import { DataImportPage } from './features/admin/pages/DataImportPage';
+import { SuperAdminConsolePage } from './features/superadmin/pages/SuperAdminConsolePage';
+import { SharedDocumentPage } from './features/records/pages/SharedDocumentPage';
+import { WalkInPage } from './features/reception/pages/WalkInPage';
 import { NotFound } from './components/common/NotFound';
 
 /**
@@ -72,10 +84,10 @@ export const App: React.FC = () => {
                   }
                 />
                 <Route
-                  path="my-records"
+                  path="profile"
                   element={
                     <ProtectedRoute allowedRoles={['patient']}>
-                      <MyAppointmentsPage />
+                      <PatientProfilePage />
                     </ProtectedRoute>
                   }
                 />
@@ -85,7 +97,7 @@ export const App: React.FC = () => {
                   path="queue"
                   element={
                     <ProtectedRoute allowedRoles={['doctor']}>
-                      <DashboardPage />
+                      <DoctorWorkspacePage />
                     </ProtectedRoute>
                   }
                 />
@@ -93,17 +105,43 @@ export const App: React.FC = () => {
                   path="consultations"
                   element={
                     <ProtectedRoute allowedRoles={['doctor']}>
-                      <DashboardPage />
+                      <DoctorWorkspacePage />
                     </ProtectedRoute>
                   }
                 />
 
-                {/* Clinical Records (Doctor & Hospital Admin) */}
+                <Route
+                  path="payments"
+                  element={
+                    <ProtectedRoute allowedRoles={['patient', 'receptionist', 'hospitalAdmin']}>
+                      <PaymentsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="feedback"
+                  element={
+                    <ProtectedRoute allowedRoles={['patient']}>
+                      <RatingsPage />
+                    </ProtectedRoute>
+                  }
+                />
+
+                {/* Clinical Records (Patient, Doctor & Hospital Admin) */}
                 <Route
                   path="records"
                   element={
-                    <ProtectedRoute allowedRoles={['doctor', 'hospitalAdmin']}>
-                      <DashboardPage />
+                    <ProtectedRoute allowedRoles={['patient', 'doctor', 'hospitalAdmin']}>
+                      <HealthRecordsPage />
+                    </ProtectedRoute>
+                  }
+                />
+
+                <Route
+                  path="schedule"
+                  element={
+                    <ProtectedRoute allowedRoles={['doctor', 'receptionist', 'hospitalAdmin']}>
+                      <DoctorSchedulePage />
                     </ProtectedRoute>
                   }
                 />
@@ -113,7 +151,7 @@ export const App: React.FC = () => {
                   path="check-in"
                   element={
                     <ProtectedRoute allowedRoles={['receptionist', 'hospitalAdmin']}>
-                      <DashboardPage />
+                      <CheckInPage />
                     </ProtectedRoute>
                   }
                 />
@@ -121,7 +159,7 @@ export const App: React.FC = () => {
                   path="walk-in"
                   element={
                     <ProtectedRoute allowedRoles={['receptionist', 'hospitalAdmin']}>
-                      <DashboardPage />
+                      <WalkInPage />
                     </ProtectedRoute>
                   }
                 />
@@ -151,11 +189,40 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+                <Route
+                  path="analytics"
+                  element={
+                    <ProtectedRoute allowedRoles={['hospitalAdmin', 'superAdmin']}>
+                      <AnalyticsPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="import"
+                  element={
+                    <ProtectedRoute allowedRoles={['hospitalAdmin', 'superAdmin']}>
+                      <DataImportPage />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* Global 404 under tenant layout */}
                 <Route path="*" element={<NotFound />} />
               </Route>
             </Route>
+
+            {/* Platform console: every hospital tenant, superAdmin only */}
+            <Route
+              path="/super-admin"
+              element={
+                <ProtectedRoute allowedRoles={['superAdmin']}>
+                  <SuperAdminConsolePage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Time-boxed document share link (no sign-in, one document) */}
+            <Route path="/share/:token" element={<SharedDocumentPage />} />
 
             {/* Fallback legacy redirect to first demo hospital */}
             <Route path="/dashboard" element={<Navigate to="/h/apollo-city" replace />} />

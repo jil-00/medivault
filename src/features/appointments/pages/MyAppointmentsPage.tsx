@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Calendar,
   Clock,
@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useHospital } from '../../../contexts/HospitalContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { Appointment, Slot } from '../../records/types/data-model';
+import { Appointment, Doctor, Slot } from '../../records/types/data-model';
 import {
   fetchPatientAppointments,
   fetchAvailableSlots,
@@ -30,7 +30,7 @@ export const MyAppointmentsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming');
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [doctorsMap, setDoctorsMap] = useState<Record<string, any>>({});
+  const [doctorsMap, setDoctorsMap] = useState<Record<string, Doctor>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [notification, setNotification] = useState<string | null>(null);
   const [errorModalMsg, setErrorModalMsg] = useState<string | null>(null);
@@ -49,11 +49,7 @@ export const MyAppointmentsPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState('Schedule conflict');
   const [isCancelling, setIsCancelling] = useState(false);
 
-  useEffect(() => {
-    loadAppointmentsAndDoctors();
-  }, [activeHospitalId, user]);
-
-  const loadAppointmentsAndDoctors = async () => {
+  const loadAppointmentsAndDoctors = useCallback(async () => {
     setIsLoading(true);
     const patientId = user?.uid || 'pat_demo_guest';
 
@@ -63,7 +59,7 @@ export const MyAppointmentsPage: React.FC = () => {
         fetchDoctors(activeHospitalId),
       ]);
       setAppointments(list);
-      const map: Record<string, any> = {};
+      const map: Record<string, Doctor> = {};
       docList.forEach((d) => {
         map[d.id] = d;
       });
@@ -71,7 +67,11 @@ export const MyAppointmentsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [activeHospitalId, user]);
+
+  useEffect(() => {
+    void loadAppointmentsAndDoctors();
+  }, [loadAppointmentsAndDoctors]);
 
   const cutoffHours = hospital?.cancellationPolicy?.cutoffHours ?? 2;
 
@@ -138,8 +138,8 @@ export const MyAppointmentsPage: React.FC = () => {
         `Appointment successfully rescheduled to ${new Date(updated.appointmentDate).toLocaleDateString()} at ${formatTime(updated.appointmentDate)}.`
       );
       setRescheduleTarget(null);
-    } catch (err: any) {
-      setErrorModalMsg(err.message || 'Failed to reschedule appointment.');
+    } catch (err) {
+      setErrorModalMsg(err instanceof Error ? err.message : 'Failed to reschedule appointment.');
     } finally {
       setIsRescheduling(false);
     }
@@ -165,8 +165,10 @@ export const MyAppointmentsPage: React.FC = () => {
 
       setNotification(`Appointment ${cancelTarget.appointmentNumber} has been cancelled.`);
       setCancelTarget(null);
-    } catch (err: any) {
-      setErrorModalMsg(err.message || 'Cancellation rejected by hospital policy.');
+    } catch (err) {
+      setErrorModalMsg(
+        err instanceof Error ? err.message : 'Cancellation rejected by hospital policy.'
+      );
     } finally {
       setIsCancelling(false);
     }

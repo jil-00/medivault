@@ -3,7 +3,17 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db, functions } from '../../../lib/firebase';
 import { Slot, Appointment, Doctor } from '../../records/types/data-model';
 import { DEMO_HOSPITALS } from '../../hospitals/data/demoHospitals';
-import { fetchDoctorSchedules, fetchDoctors } from '../../admin/services/adminService';
+import {
+  formatDateInTimeZone,
+  getDayOfWeekInTimeZone,
+  zonedTimeToUtc,
+} from '../../../lib/timezone';
+import { isTransientBackendError } from '../../../lib/errors';
+import {
+  fetchDoctorSchedules,
+  fetchDoctors,
+  type DoctorScheduleConfig,
+} from '../../admin/services/adminService';
 
 const isTestEnv = typeof process !== 'undefined' && process.env.NODE_ENV === 'test';
 
@@ -18,9 +28,13 @@ function minutesToTime(totalMins: number): string {
   return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 }
 
+function hospitalTimeZone(hospitalId: string): string {
+  return DEMO_HOSPITALS.find((h) => h.id === hospitalId)?.timezone ?? 'Asia/Kolkata';
+}
+
 // In-memory slot & appointment storage for local/offline simulation and concurrency testing
 export let memorySlots: Slot[] = [];
-export let memoryAppointments: Appointment[] = [];
+export const memoryAppointments: Appointment[] = [];
 
 // Initialize demo slots for the next 7 days for Dr. Priya Sharma and Dr. Rajesh Verma
 export function initializeDemoSlots(hospitalId = 'hosp_apollo_01'): void {
@@ -31,14 +45,15 @@ export function initializeDemoSlots(hospitalId = 'hosp_apollo_01'): void {
 
   const now = new Date();
   const generated: Slot[] = [];
+  const timeZone = hospitalTimeZone(hospitalId);
 
   doctors.forEach((docInfo) => {
     for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
       const target = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
-      const dayOfWeek = target.getUTCDay();
+      const dayOfWeek = getDayOfWeekInTimeZone(target, timeZone);
       if (dayOfWeek === 0) continue; // Closed Sunday
 
-      const dateStr = target.toISOString().split('T')[0] ?? '';
+      const dateStr = formatDateInTimeZone(target, timeZone);
 
       // Operating shift: 09:00 - 17:00 with lunch break: 13:00 - 14:00
       const startMins = 9 * 60;
@@ -59,8 +74,8 @@ export function initializeDemoSlots(hospitalId = 'hosp_apollo_01'): void {
           doctorId: docInfo.id,
           scheduleId: `sched_${docInfo.id}_${dayOfWeek}`,
           date: dateStr,
-          startTime: `${dateStr}T${startStr}:00.000Z`,
-          endTime: `${dateStr}T${endStr}:00.000Z`,
+          startTime: zonedTimeToUtc(dateStr, startStr, timeZone).toISOString(),
+          endTime: zonedTimeToUtc(dateStr, endStr, timeZone).toISOString(),
           status: 'available',
           currentBookings: 0,
           maxCapacity: 1,
@@ -90,7 +105,7 @@ export async function generateDoctorSlotsForNext30Days(
   if (!doctor) throw new Error(`Doctor ${doctorId} not found.`);
 
   const schedules = await fetchDoctorSchedules(hospitalId, doctorId);
-  const schedMap = new Map<number, any>();
+  const schedMap = new Map<number, DoctorScheduleConfig>();
   let leaveDays: string[] = [];
 
   schedules.forEach((s) => {
@@ -103,11 +118,12 @@ export async function generateDoctorSlotsForNext30Days(
   const now = new Date();
   const duration = doctor.slotDurationMinutes || 15;
   const newSlots: Slot[] = [];
+  const timeZone = hospitalTimeZone(hospitalId);
 
   for (let i = 0; i < daysAhead; i++) {
     const target = new Date(now.getTime() + i * 24 * 60 * 60 * 1000);
-    const dateStr = target.toISOString().split('T')[0] ?? '';
-    const dayOfWeek = target.getUTCDay();
+    const dateStr = formatDateInTimeZone(target, timeZone);
+    const dayOfWeek = getDayOfWeekInTimeZone(target, timeZone);
 
     // Skip doctor leave days
     if (leaveDays.includes(dateStr)) continue;
@@ -135,10 +151,10 @@ export async function generateDoctorSlotsForNext30Days(
         id: slotId,
         hospitalId,
         doctorId,
-        scheduleId: daySched.id || `sched_${doctorId}_${dayOfWeek}`,
+        scheduleId: `sched_${doctorId}_${dayOfWeek}`,
         date: dateStr,
-        startTime: `${dateStr}T${startStr}:00.000Z`,
-        endTime: `${dateStr}T${endStr}:00.000Z`,
+        startTime: zonedTimeToUtc(dateStr, startStr, timeZone).toISOString(),
+        endTime: zonedTimeToUtc(dateStr, endStr, timeZone).toISOString(),
         status: 'available',
         currentBookings: 0,
         maxCapacity: 1,
@@ -220,6 +236,26 @@ export interface BookAppointmentInput {
   followUpId?: string;
 }
 
+interface BookAppointmentResponse {
+  appointmentId: string;
+  appointmentNumber: string;
+  bookingReference?: string;
+  appointmentDate: string;
+  sequence?: number;
+}
+
+interface RescheduleAppointmentRequest {
+  hospitalId: string;
+  appointmentId: string;
+  newSlotId: string;
+}
+
+interface CancelAppointmentRequest {
+  hospitalId: string;
+  appointmentId: string;
+  cancellationReason: string;
+}
+
 // Mutex lock for local concurrent transaction simulation
 const localSlotLocks = new Set<string>();
 
@@ -261,7 +297,10 @@ export async function bookAppointmentAtomic(input: BookAppointmentInput): Promis
   // In non-test production environment, invoke server-side Cloud Function transaction
   if (!isTestEnv) {
     try {
-      const bookFn = httpsCallable<any, any>(functions, 'bookAppointment');
+      const bookFn = httpsCallable<BookAppointmentInput, BookAppointmentResponse>(
+        functions,
+        'bookAppointment'
+      );
       const response = await bookFn(input);
       const data = response.data;
       const serverAppt: Appointment = {
@@ -288,9 +327,10 @@ export async function bookAppointmentAtomic(input: BookAppointmentInput): Promis
       };
       memoryAppointments.push(serverAppt);
       return serverAppt;
-    } catch (err: any) {
-      // If function throws specific error or offline, fallback to transactional memory simulation
-      if (err.message && !err.message.includes('unavailable') && !err.message.includes('offline')) {
+    } catch (err) {
+      // Development only: keep the UI usable when emulators are not running.
+      // In production a booking MUST be confirmed by the server, never faked locally.
+      if (!isTransientBackendError(err) || !import.meta.env.DEV) {
         throw err;
       }
     }
@@ -375,10 +415,15 @@ export async function rescheduleAppointmentAtomic(
 ): Promise<Appointment> {
   if (!isTestEnv) {
     try {
-      const rescheduleFn = httpsCallable<any, any>(functions, 'rescheduleAppointment');
+      const rescheduleFn = httpsCallable<RescheduleAppointmentRequest, unknown>(
+        functions,
+        'rescheduleAppointment'
+      );
       await rescheduleFn({ hospitalId, appointmentId, newSlotId });
-    } catch {
-      // fallback to memory
+    } catch (err) {
+      if (!isTransientBackendError(err) || !import.meta.env.DEV) {
+        throw err;
+      }
     }
   }
 
@@ -481,10 +526,15 @@ export async function cancelAppointmentWithPolicy(
 
   if (!isTestEnv) {
     try {
-      const cancelFn = httpsCallable<any, any>(functions, 'cancelAppointment');
+      const cancelFn = httpsCallable<CancelAppointmentRequest, unknown>(
+        functions,
+        'cancelAppointment'
+      );
       await cancelFn({ hospitalId, appointmentId, cancellationReason });
-    } catch {
-      // fallback to memory
+    } catch (err) {
+      if (!isTransientBackendError(err) || !import.meta.env.DEV) {
+        throw err;
+      }
     }
   }
 

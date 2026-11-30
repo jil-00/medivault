@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
   Building2,
   Stethoscope,
@@ -71,35 +71,33 @@ export const AdminStaffPage: React.FC = () => {
   const [newLeaveDate, setNewLeaveDate] = useState<string>('');
   const [doctorLeaves, setDoctorLeaves] = useState<string[]>([]);
 
-  useEffect(() => {
-    loadData();
-  }, [activeHospitalId]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     const [deptList, docList] = await Promise.all([
       fetchDepartments(activeHospitalId),
       fetchDoctors(activeHospitalId),
     ]);
     setDepartments(deptList);
     setDoctors(docList);
-    const firstDoc = docList[0];
-    if (firstDoc && !selectedDoctorId) {
-      setSelectedDoctorId(firstDoc.id);
-    }
-  };
+    setSelectedDoctorId((current) => current || docList[0]?.id || '');
+  }, [activeHospitalId]);
+
+  const loadDoctorSchedules = useCallback(
+    async (docId: string) => {
+      const list = await fetchDoctorSchedules(activeHospitalId, docId);
+      setDoctorSchedules(list);
+      const leaves = list.find((s) => s.leaveDays && s.leaveDays.length > 0)?.leaveDays || [];
+      setDoctorLeaves(leaves);
+    },
+    [activeHospitalId]
+  );
 
   useEffect(() => {
-    if (selectedDoctorId) {
-      loadDoctorSchedules(selectedDoctorId);
-    }
-  }, [selectedDoctorId]);
+    void loadData();
+  }, [loadData]);
 
-  const loadDoctorSchedules = async (docId: string) => {
-    const list = await fetchDoctorSchedules(activeHospitalId, docId);
-    setDoctorSchedules(list);
-    const leaves = list.find((s) => s.leaveDays && s.leaveDays.length > 0)?.leaveDays || [];
-    setDoctorLeaves(leaves);
-  };
+  useEffect(() => {
+    if (selectedDoctorId) void loadDoctorSchedules(selectedDoctorId);
+  }, [selectedDoctorId, loadDoctorSchedules]);
 
   const notify = (msg: string) => {
     setNotification(msg);
@@ -166,7 +164,7 @@ export const AdminStaffPage: React.FC = () => {
         slotDurationMinutes: doc.slotDurationMinutes,
         roomNumber: doc.roomNumber || '',
         availableDays: doc.availableDays,
-        languagesText: 'English, Hindi, Telugu',
+        languagesText: (doc.languages ?? []).join(', ') || 'English, Hindi, Telugu',
         avatarUrl: doc.avatarUrl || '',
         bio: doc.bio || '',
         isActive: doc.isActive,
@@ -202,17 +200,21 @@ export const AdminStaffPage: React.FC = () => {
       .split(',')
       .map((q) => q.trim())
       .filter(Boolean);
+    const languages = doctorForm.languagesText
+      .split(',')
+      .map((l) => l.trim())
+      .filter(Boolean);
 
     await saveDoctor({
       id: doctorForm.id || undefined,
       hospitalId: activeHospitalId,
-      userId: `uid_${Date.now()}`,
       name: doctorForm.name,
       email: doctorForm.email,
       phone: doctorForm.phone,
       departmentId: doctorForm.departmentId,
       specialization: doctorForm.specialization,
       qualifications,
+      languages,
       registrationNumber: doctorForm.registrationNumber,
       consultationFee: Number(doctorForm.consultationFee),
       availableDays: doctorForm.availableDays,
@@ -231,7 +233,11 @@ export const AdminStaffPage: React.FC = () => {
   // =========================================================================
   // SCHEDULE, BREAKS & LEAVE HANDLERS
   // =========================================================================
-  const handleUpdateDaySchedule = async (dayIndex: number, field: string, value: any) => {
+  const handleUpdateDaySchedule = async (
+    dayIndex: number,
+    field: string,
+    value: string | number | boolean
+  ) => {
     const existing = doctorSchedules.find((s) => s.dayOfWeek === dayIndex) || {
       doctorId: selectedDoctorId,
       hospitalId: activeHospitalId,

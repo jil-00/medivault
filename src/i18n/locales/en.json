@@ -1,0 +1,99 @@
+{
+  "app": {
+    "name": "MediVault",
+    "tagline": "Hospital appointments and health records",
+    "poweredBy": "Powered by MediVault"
+  },
+  "common": {
+    "loading": "Loading…",
+    "saving": "Saving…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "back": "Back",
+    "retry": "Retry",
+    "error": "Something went wrong",
+    "language": "Language",
+    "required": "Required"
+  },
+  "emergency": {
+    "notForEmergencies": "NOT FOR EMERGENCIES",
+    "notice": "This portal handles scheduled outpatient visits and health records. For a medical emergency, call {{number}} immediately.",
+    "call": "Emergency: {{number}}"
+  },
+  "header": {
+    "signIn": "Sign in / Register",
+    "signOut": "Sign out",
+    "notifications": "Notifications",
+    "directory": "Hospital directory"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "book": "Book appointment",
+    "appointments": "My appointments",
+    "profile": "My profile",
+    "payments": "Bills & payments",
+    "feedback": "Visit feedback",
+    "analytics": "Analytics",
+    "import": "Data import",
+    "records": "Health records",
+    "queue": "OPD queue",
+    "consultations": "Consultations",
+    "schedule": "OPD schedule",
+    "checkIn": "Queue check-in",
+    "walkIn": "Walk-in booking",
+    "staff": "Staff management",
+    "settings": "Hospital settings",
+    "auditLogs": "Audit logs",
+    "notifications": "Notifications",
+    "switchHospital": "Switch hospital"
+  },
+  "directory": {
+    "title": "Select a hospital",
+    "subtitle": "Each hospital is an isolated workspace with its own branding, staff and patient records. Data is never shared between hospitals.",
+    "open": "Open hospital",
+    "tenantDirectory": "Hospital directory",
+    "isolationTitle": "Separate hospitals, separate data",
+    "isolationBody": "Staff and patients of one hospital cannot read another hospital's records. Every query and security rule is filtered by hospitalId.",
+    "emergencyLine": "Emergency line",
+    "timezone": "Timezone",
+    "consultation": "Consultation fee"
+  },
+  "auth": {
+    "title": "Sign in",
+    "patientTab": "Patient",
+    "registerTab": "New patient",
+    "staffTab": "Hospital staff",
+    "email": "Email address",
+    "password": "Password",
+    "phone": "Mobile number",
+    "sendCode": "Send code",
+    "verifyCode": "Verify and continue",
+    "otp": "6-digit code",
+    "useEmailInstead": "Use email and password",
+    "usePhoneInstead": "Use phone code",
+    "totp": "Authenticator code",
+    "totpHint": "Enter the 6-digit code from your authenticator app.",
+    "signInButton": "Sign in",
+    "registerButton": "Register",
+    "fullName": "Full name",
+    "dateOfBirth": "Date of birth",
+    "gender": "Gender",
+    "genderFemale": "Female",
+    "genderMale": "Male",
+    "genderOther": "Other",
+    "abha": "ABHA number (optional)",
+    "guardianName": "Guardian name",
+    "guardianConsent": "I am the parent or legal guardian and I consent on behalf of this patient.",
+    "consentTitle": "Data protection consent",
+    "consentText": "I consent to this hospital collecting and processing my health information for appointments, consultations and records, under the DPDP Act 2023.",
+    "consentLink": "Read the privacy notice",
+    "alreadyRegistered": "Already registered? Sign in",
+    "newPatient": "New patient? Register"
+  },
+  "notFound": {
+    "title": "404 — Page not found",
+    "body": "This page does not exist, or you do not have access in this hospital.",
+    "home": "Return to hospital directory"
+  }
+}

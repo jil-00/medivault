@@ -59,6 +59,45 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // 1b. Patient profiles. One profile per (hospital, patient): the document id is
+    // `<hospitalId>__<patientUid>`, so the same person can hold a separate profile at
+    // every hospital without either write overwriting the other.
+    match /patients/{patientKey} {
+      allow read: if isSuperAdmin() || (
+        isSignedIn() && resource != null && (
+          request.auth.uid == resource.data.uid ||
+          isHospitalStaff(resource.data.hospitalId)
+        )
+      );
+
+      // A patient may create their own profile at any hospital; staff may register a
+      // walk-in inside their own hospital. The key must encode the same pair.
+      allow create: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.resource.data.uid is string &&
+        request.resource.data.hospitalId is string &&
+        patientKey == request.resource.data.hospitalId + '__' + request.resource.data.uid &&
+        (
+          request.auth.uid == request.resource.data.uid ||
+          isHospitalStaff(request.resource.data.hospitalId)
+        )
+      );
+
+      // Neither half of the identity may move once written.
+      allow update: if isSuperAdmin() || (
+        isSignedIn() && resource != null &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.hospitalId == resource.data.hospitalId &&
+        patientKey == resource.data.hospitalId + '__' + resource.data.uid &&
+        (
+          request.auth.uid == resource.data.uid ||
+          isHospitalAdmin(resource.data.hospitalId)
+        )
+      );
+
+      allow delete: if isSuperAdmin();
+    }
+
     // 2. Departments
     match /departments/{departmentId} {
       allow read: if true; // Public for department directory
@@ -198,6 +237,42 @@ service cloud.firestore {
       );
 
       allow delete: if isSuperAdmin();
+    }
+
+    // 9b. Patient documents (uploaded PDFs / scans, metadata only)
+    match /documents/{documentId} {
+      allow read: if isSuperAdmin() || (
+        resource != null &&
+        isTenantUser(resource.data.hospitalId) && (
+          request.auth.uid == resource.data.patientId ||
+          isHospitalStaff(resource.data.hospitalId)
+        )
+      );
+
+      allow create: if isSuperAdmin() || (
+        request.resource.data.hospitalId != null &&
+        isTenantUser(request.resource.data.hospitalId) &&
+        (
+          request.auth.uid == request.resource.data.patientId ||
+          isHospitalStaff(request.resource.data.hospitalId)
+        )
+      );
+
+      allow delete: if isSuperAdmin() || (
+        resource != null &&
+        isTenantUser(resource.data.hospitalId) &&
+        (request.auth.uid == resource.data.patientId || isHospitalAdmin(resource.data.hospitalId))
+      );
+    }
+
+    // 9c. Capability share links (one document, time-boxed, no listing)
+    match /shareTokens/{token} {
+      allow get: if resource.data.expiresAtMs > request.time.toMillis();
+      allow list: if false;
+      allow create: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || (
+        resource != null && request.auth.uid == resource.data.createdBy
+      );
     }
 
     // 10. Follow-Ups

@@ -69,7 +69,7 @@ service firebase.storage {
       );
     }
 
-    // General tenant records
+    // General tenant records (the patient may upload their own documents)
     match /records/{hospitalId}/{patientId}/{fileName} {
       allow read: if isSuperAdmin() || (
         isTenantUser(hospitalId) && (
@@ -81,10 +81,11 @@ service firebase.storage {
 
       allow write: if isSuperAdmin() || (
         isTenantUser(hospitalId) && (
+          request.auth.uid == patientId ||
           hasRole('doctor') ||
           hasRole('hospitalAdmin')
         )
-      );
+      ) && request.resource.size < 10 * 1024 * 1024;
     }
   }
 }

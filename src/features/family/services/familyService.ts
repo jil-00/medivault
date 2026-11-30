@@ -62,7 +62,7 @@ export async function fetchFamilyMembers(
       where('hospitalId', '==', hospitalId),
       where('primaryPatientId', '==', primaryPatientId)
     );
-    const snap = await withTimeout(getDocs(q), null);
+    const snap = await withTimeout(getDocs(q).catch(() => null), null);
     if (!snap) {
       return memoryFamilyMembers.filter(
         (f) => f.hospitalId === hospitalId && f.primaryPatientId === primaryPatientId
@@ -107,11 +107,13 @@ export async function addFamilyMember(input: CreateFamilyMemberInput): Promise<F
     updatedAt: now,
   };
 
-  try {
-    const memberRef = doc(db, 'familyMembers', id);
-    await withTimeout(setDoc(memberRef, newMember), null);
-  } catch {
-    // Keep in-memory store in sync
+  if (!isTestEnv) {
+    try {
+      const memberRef = doc(db, 'familyMembers', id);
+      await withTimeout(setDoc(memberRef, newMember), null);
+    } catch {
+      // Keep in-memory store in sync
+    }
   }
 
   // Always keep in-memory store in sync
@@ -127,11 +129,13 @@ export async function deleteFamilyMember(
   memberId: string,
   primaryPatientId: string
 ): Promise<void> {
-  try {
-    const memberRef = doc(db, 'familyMembers', memberId);
-    await withTimeout(deleteDoc(memberRef), null);
-  } catch {
-    // Keep in-memory store in sync
+  if (!isTestEnv) {
+    try {
+      const memberRef = doc(db, 'familyMembers', memberId);
+      await withTimeout(deleteDoc(memberRef), null);
+    } catch {
+      // Keep in-memory store in sync
+    }
   }
 
   const idx = memoryFamilyMembers.findIndex(

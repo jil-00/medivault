@@ -30,16 +30,35 @@ describe('Slot Generation & Schedule Rules', () => {
     expect((end - start) / (1000 * 60)).toBe(15);
   });
 
-  it('strictly excludes doctor lunch and break windows (13:00 - 14:00)', async () => {
+  it('strictly excludes doctor lunch and break windows (13:00 - 14:00 hospital time)', async () => {
     const slots = await generateDoctorSlotsForNext30Days(hospitalId, doctorId, 30);
 
-    // Verify that NO slot starts between 13:00 and 13:59 UTC
+    // Verify that NO slot starts between 13:00 and 13:59 in Asia/Kolkata
     const breakSlots = slots.filter((s) => {
-      const timePart = s.startTime.split('T')[1] ?? '';
-      const timeStr = timePart.substring(0, 5);
+      const timeStr = new Date(s.startTime).toLocaleTimeString('en-GB', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      });
       return timeStr >= '13:00' && timeStr < '14:00';
     });
     expect(breakSlots.length).toBe(0);
+  });
+
+  it('stores shift times as UTC instants: 09:00 IST is 03:30Z, not 09:00Z', async () => {
+    const slots = await generateDoctorSlotsForNext30Days(hospitalId, doctorId, 30);
+    const first = slots[0]!;
+
+    expect(first.startTime).toMatch(/T03:30:00\.000Z$/);
+    expect(
+      new Date(first.startTime).toLocaleTimeString('en-GB', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      })
+    ).toBe('09:00');
   });
 
   it('strictly excludes scheduled doctor leave days and blackout dates', async () => {

@@ -35,6 +35,8 @@ export const DoctorSchema = HospitalRefSchema.extend({
   roomNumber: z.string().optional(),
   bio: z.string().optional(),
   avatarUrl: z.string().optional(),
+  /** Spoken languages, used to match patients with a doctor they can talk to. */
+  languages: z.array(z.string()).optional(),
   nextAvailableAt: z.string().optional(),
   averageRating: z.number().min(0).max(5).optional(),
   ratingCount: z.number().int().nonnegative().optional(),

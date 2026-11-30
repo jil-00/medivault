@@ -22,7 +22,7 @@ import { DPDPConsentModal } from '../components/DPDPConsentModal';
 
 export const AuthPage: React.FC = () => {
   const { hospital, hospitalId } = useHospital();
-  const { loginStaff, loginPatientWithPhone, registerPatient, simulateRole } = useAuth();
+  const { loginStaff, loginPatientWithPhone, registerPatient } = useAuth();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<'patient-login' | 'patient-register' | 'staff-login'>('patient-login');
@@ -484,9 +484,14 @@ export const AuthPage: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  simulateRole('patient', hospitalId || 'hosp_apollo_01', 'ananya.reddy@medivault.local');
-                  navigate(tenantBasePath);
+                onClick={async () => {
+                  // Sign in the seeded demo patient so the session carries a real token.
+                  try {
+                    await loginPatientWithPhone('+919876543210', '123456', hospitalId || 'hosp_apollo_01');
+                    navigate(tenantBasePath);
+                  } catch (err) {
+                    setErrorMessage((err as Error).message);
+                  }
                 }}
                 className="p-2 text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
               >
@@ -496,9 +501,18 @@ export const AuthPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  simulateRole('doctor', hospitalId || 'hosp_apollo_01', 'dr.sharma@medivault.local');
-                  navigate(tenantBasePath);
+                onClick={async () => {
+                  // Real seeded doctor account when emulators are on; simulated otherwise.
+                  try {
+                    await loginStaff(
+                      'doctor.apollo@medivault.local',
+                      'password123',
+                      '123456'
+                    );
+                    navigate(tenantBasePath);
+                  } catch (err) {
+                    setErrorMessage((err as Error).message);
+                  }
                 }}
                 className="p-2 text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
               >
@@ -508,9 +522,18 @@ export const AuthPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  simulateRole('receptionist', hospitalId || 'hosp_apollo_01', 'reception@medivault.local');
-                  navigate(tenantBasePath);
+                onClick={async () => {
+                  // Seeded receptionist account: real token, real claims.
+                  try {
+                    await loginStaff(
+                      'reception.apollo@medivault.local',
+                      'password123',
+                      '123456'
+                    );
+                    navigate(tenantBasePath);
+                  } catch (err) {
+                    setErrorMessage((err as Error).message);
+                  }
                 }}
                 className="p-2 text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
               >
@@ -520,9 +543,14 @@ export const AuthPage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  simulateRole('hospitalAdmin', hospitalId || 'hosp_apollo_01', 'admin@medivault.local');
-                  navigate(tenantBasePath);
+                onClick={async () => {
+                  // Seeded hospital admin account: real token, real claims.
+                  try {
+                    await loginStaff('admin.apollo@medivault.local', 'password123', '123456');
+                    navigate(tenantBasePath);
+                  } catch (err) {
+                    setErrorMessage((err as Error).message);
+                  }
                 }}
                 className="p-2 text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
               >

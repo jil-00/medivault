@@ -40,7 +40,7 @@ describe('MediVault Multi-Tenant Routing', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText('Select a Hospital Tenant')).toBeInTheDocument();
+    expect(screen.getByText('Select a hospital')).toBeInTheDocument();
     expect(screen.getAllByText('Apollo Health City').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Metro Memorial Care').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/NOT FOR EMERGENCIES:/i).length).toBeGreaterThan(0);
@@ -66,7 +66,7 @@ describe('MediVault Multi-Tenant Routing', () => {
 
     const matches = await screen.findAllByText('Apollo Health City');
     expect(matches.length).toBeGreaterThan(0);
-    expect(screen.getByText('Hospital Tenant')).toBeInTheDocument();
+    expect(screen.getByText('MediVault')).toBeInTheDocument();
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.getAllByText(/NOT FOR EMERGENCIES:/i).length).toBeGreaterThan(0);
   });
@@ -83,7 +83,7 @@ describe('MediVault Multi-Tenant Routing', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText(/404 - Page Not Found/i)).toBeInTheDocument();
-    expect(screen.getByText(/Return to Dashboard/i)).toBeInTheDocument();
+    expect(screen.getByText(/404 — Page Not Found/i)).toBeInTheDocument();
+    expect(screen.getByText(/Return to hospital directory/i)).toBeInTheDocument();
   });
 });

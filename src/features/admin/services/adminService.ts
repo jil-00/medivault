@@ -203,7 +203,7 @@ export const INITIAL_SCHEDULES: DoctorScheduleConfig[] = [
 let memoryDepartments = [...INITIAL_DEPARTMENTS];
 let memoryDoctors = [...INITIAL_DOCTORS];
 let memorySchedules = [...INITIAL_SCHEDULES];
-let memoryAuditLogs: AuditLog[] = [
+const memoryAuditLogs: AuditLog[] = [
   {
     id: 'log_seed_01',
     hospitalId: 'hosp_apollo_01',
@@ -268,7 +268,7 @@ export async function writeServerAuditLog(params: {
     actorEmail: params.actorEmail || 'admin@hospital.medivault.local',
     actorRole: params.actorRole || 'hospitalAdmin',
     action: params.action,
-    resourceType: params.resourceType as any,
+    resourceType: params.resourceType as AuditLog['resourceType'],
     resourceId: params.resourceId,
     ipAddress: '127.0.0.1',
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'MediVault Node Runtime',
@@ -391,11 +391,14 @@ export async function saveDoctor(
   const isUpdate = Boolean(doctor.id);
   const id = doctor.id || `doc_${Date.now()}`;
   const now = new Date().toISOString();
+  // Editing a doctor must never rotate the auth uid their account is bound to.
+  const existingUserId = memoryDoctors.find((d) => d.id === id)?.userId;
 
   const fullDoctor: Doctor = {
     id,
     hospitalId: doctor.hospitalId,
-    userId: doctor.userId || `uid_${id}`,
+    userId: doctor.userId || existingUserId || `uid_${id}`,
+    languages: doctor.languages,
     name: doctor.name,
     email: doctor.email,
     phone: doctor.phone,
@@ -450,6 +453,34 @@ export async function saveDoctor(
 // ============================================================================
 
 export async function fetchDoctorSchedules(hospitalId: string, doctorId: string): Promise<DoctorScheduleConfig[]> {
+  if (!isTestEnv) {
+    try {
+      const q = query(
+        collection(db, 'doctorSchedules'),
+        where('hospitalId', '==', hospitalId),
+        where('doctorId', '==', doctorId)
+      );
+      const snap = await withTimeout(getDocs(q), 1500);
+      if (!snap.empty) {
+        const schedules = snap.docs.map((d) => d.data() as DoctorScheduleConfig);
+        // Keep the in-memory copy warm so slot generation works offline too.
+        for (const schedule of schedules) {
+          const idx = memorySchedules.findIndex(
+            (s) =>
+              s.hospitalId === schedule.hospitalId &&
+              s.doctorId === schedule.doctorId &&
+              s.dayOfWeek === schedule.dayOfWeek
+          );
+          if (idx >= 0) memorySchedules[idx] = schedule;
+          else memorySchedules.push(schedule);
+        }
+        return schedules;
+      }
+    } catch {
+      // Fall back to the in-memory store when Firestore is unreachable.
+    }
+  }
+
   return memorySchedules.filter((s) => s.hospitalId === hospitalId && s.doctorId === doctorId);
 }
 

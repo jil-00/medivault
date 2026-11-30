@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { Shield, RefreshCw } from 'lucide-react';
 import { useHospital } from '../../../contexts/HospitalContext';
 import { AuditLog } from '../../records/types/data-model';
@@ -12,11 +12,7 @@ export const AdminAuditLogsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [filterAction, setFilterAction] = useState<string>('ALL');
 
-  useEffect(() => {
-    loadLogs();
-  }, [activeHospitalId]);
-
-  const loadLogs = async () => {
+  const loadLogs = useCallback(async () => {
     setLoading(true);
     try {
       const data = await fetchAuditLogs(activeHospitalId);
@@ -24,7 +20,11 @@ export const AdminAuditLogsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activeHospitalId]);
+
+  useEffect(() => {
+    void loadLogs();
+  }, [loadLogs]);
 
   const filteredLogs = logs.filter((log) => {
     if (filterAction === 'ALL') return true;
@@ -64,7 +64,7 @@ export const AdminAuditLogsPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={loadLogs}
+            onClick={() => void loadLogs()}
             className="flex items-center space-x-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors shadow-sm"
           >
             <RefreshCw className="w-3.5 h-3.5" />

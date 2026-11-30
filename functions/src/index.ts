@@ -136,6 +136,12 @@ export const recordAuditLog = onCall(async (request) => {
 });
 
 // ============================================================================
+// STEP 9: SCHEDULED APPOINTMENT REMINDERS (email via Resend)
+// ============================================================================
+
+export { sendAppointmentReminders } from './reminders';
+
+// ============================================================================
 // STEP 6: SLOTS AND SAFE APPOINTMENT BOOKING CLOUD FUNCTIONS
 // ============================================================================
 
@@ -152,9 +158,10 @@ const BookAppointmentSchema = z.object({
   patientId: z.string().min(1),
   departmentId: z.string().min(1),
   chiefComplaint: z.string().min(2),
-  familyMemberId: z.string().optional(),
-  idempotencyKey: z.string().optional(),
-  followUpId: z.string().optional(),
+  // The JS SDK serializes omitted optional fields as null, so accept both.
+  familyMemberId: z.string().nullish(),
+  idempotencyKey: z.string().nullish(),
+  followUpId: z.string().nullish(),
 });
 
 const RescheduleAppointmentSchema = z.object({
@@ -178,6 +185,65 @@ function minutesToTime(totalMins: number): string {
   const h = Math.floor(totalMins / 60);
   const m = totalMins % 60;
   return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+}
+
+// Firestore allows at most 500 writes per batch; stay well below it.
+const SLOT_WRITE_CHUNK = 400;
+
+/** Offset (ms) of `timeZone` from UTC at the given instant. Handles DST. */
+function timeZoneOffsetMs(instant: Date, timeZone: string): number {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const parts = dtf.formatToParts(instant);
+  const get = (type: string): number =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const asUtc = Date.UTC(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second')
+  );
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+/**
+ * Converts a hospital-local date + time ("2026-12-01", "09:00") into a real UTC instant.
+ * 09:00 Asia/Kolkata must become 03:30Z, not 09:00Z.
+ */
+export function zonedTimeToUtcIso(dateStr: string, timeStr: string, timeZone: string): string {
+  const [y, mo, d] = dateStr.split('-').map(Number);
+  const [h, mi] = timeStr.split(':').map(Number);
+  const naiveUtc = Date.UTC(y ?? 0, (mo ?? 1) - 1, d ?? 1, h ?? 0, mi ?? 0);
+  const offset = timeZoneOffsetMs(new Date(naiveUtc), timeZone);
+  return new Date(naiveUtc - offset).toISOString();
+}
+
+/** Local calendar date + day-of-week for an instant, in the hospital's timezone. */
+export function localDateParts(
+  instant: Date,
+  timeZone: string
+): { dateStr: string; dayOfWeek: number } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const get = (type: string): string =>
+    parts.find((p) => p.type === type)?.value ?? '01';
+  const dateStr = `${get('year')}-${get('month')}-${get('day')}`;
+  const dayOfWeek = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
+  return { dateStr, dayOfWeek };
 }
 
 /**
@@ -223,14 +289,18 @@ export const generateDoctorSlots = onCall(async (request) => {
     }
   });
 
+  // Slots are stored as real UTC instants, but schedules are hospital-local.
+  const hospitalDoc = await db.collection('hospitals').doc(hospitalId).get();
+  const timeZone = (hospitalDoc.data()?.timezone as string | undefined) || 'Asia/Kolkata';
+
   const now = new Date();
-  const batch = db.batch();
+  const pendingWrites: { ref: admin.firestore.DocumentReference; data: Record<string, unknown> }[] =
+    [];
   let generatedCount = 0;
 
   for (let i = 0; i < daysAhead; i++) {
     const targetDate = new Date(now.getTime() + i * 24 * 60 * 60 * 1000);
-    const dateStr = targetDate.toISOString().split('T')[0];
-    const dayOfWeek = targetDate.getUTCDay();
+    const { dateStr, dayOfWeek } = localDateParts(targetDate, timeZone);
 
     // Skip if doctor is on leave
     if (leaveDays.includes(dateStr)) continue;
@@ -254,13 +324,12 @@ export const generateDoctorSlots = onCall(async (request) => {
       const slotEndFormatted = minutesToTime(cur + slotDuration);
       const slotId = `slot_${hospitalId}_${doctorId}_${dateStr}_${slotStartFormatted.replace(':', '')}`;
 
-      const slotStartUtc = `${dateStr}T${slotStartFormatted}:00.000Z`;
-      const slotEndUtc = `${dateStr}T${slotEndFormatted}:00.000Z`;
+      const slotStartUtc = zonedTimeToUtcIso(dateStr, slotStartFormatted, timeZone);
+      const slotEndUtc = zonedTimeToUtcIso(dateStr, slotEndFormatted, timeZone);
 
-      const slotRef = db.collection('slots').doc(slotId);
-      batch.set(
-        slotRef,
-        {
+      pendingWrites.push({
+        ref: db.collection('slots').doc(slotId),
+        data: {
           id: slotId,
           hospitalId,
           doctorId,
@@ -273,13 +342,19 @@ export const generateDoctorSlots = onCall(async (request) => {
           maxCapacity: 1,
           updatedAt: new Date().toISOString(),
         },
-        { merge: true }
-      );
+      });
       generatedCount++;
     }
   }
 
-  await batch.commit();
+  // Commit in chunks: a 30-day schedule easily exceeds the 500-write batch cap.
+  for (let i = 0; i < pendingWrites.length; i += SLOT_WRITE_CHUNK) {
+    const batch = db.batch();
+    for (const write of pendingWrites.slice(i, i + SLOT_WRITE_CHUNK)) {
+      batch.set(write.ref, write.data, { merge: true });
+    }
+    await batch.commit();
+  }
 
   // Denormalize nextAvailableAt on doctor document
   const nextSlotSnap = await db

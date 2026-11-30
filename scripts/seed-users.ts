@@ -75,7 +75,7 @@ const DEMO_USERS = [
 async function main() {
   const isOnline = await checkEmulatorOnline(emulatorHost, authPort);
   if (!isOnline) {
-    // eslint-disable-next-line no-console
+     
     console.warn(
       `⚠️ Firebase Auth Emulator is not running at ${emulatorHost}:${authPort}.\n` +
       `Start emulators with: npm run dev:emulators\n` +
@@ -92,30 +92,30 @@ async function main() {
   const auth = getAuth(app);
   connectAuthEmulator(auth, `http://${emulatorHost}:${authPort}`, { disableWarnings: true });
 
-  // eslint-disable-next-line no-console
+   
   console.log(`📡 Connected to Auth Emulator at ${emulatorHost}:${authPort}`);
-  // eslint-disable-next-line no-console
+   
   console.log('👤 Provisioning demo staff and RBAC custom claims...');
 
   for (const user of DEMO_USERS) {
     try {
       await createUserWithEmailAndPassword(auth, user.email, user.password);
-      // eslint-disable-next-line no-console
+       
       console.log(`✅ Created User: ${user.email} (Role: ${user.role}, Hospital: ${user.hospitalId || 'GLOBAL'})`);
     } catch {
       // Sign in if user already exists
       await signInWithEmailAndPassword(auth, user.email, user.password);
-      // eslint-disable-next-line no-console
+       
       console.log(`ℹ️ User already exists: ${user.email} (Role: ${user.role})`);
     }
   }
 
-  // eslint-disable-next-line no-console
+   
   console.log('🎉 Auth seed complete! All demo staff accounts ready.');
 }
 
 main().catch((err) => {
-  // eslint-disable-next-line no-console
+   
   console.error('❌ Failed to seed users:', err);
   process.exit(1);
 });

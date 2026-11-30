@@ -17,11 +17,18 @@ export function useIdleTimer({
   const [lastActiveTime, setLastActiveTime] = useState<number>(Date.now());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Keep the callback in a ref so a new inline handler on every render does not
+  // restart the effect (which would otherwise loop through state updates).
+  const onIdleRef = useRef(onIdle);
+  useEffect(() => {
+    onIdleRef.current = onIdle;
+  }, [onIdle]);
+
   const resetTimer = useCallback(() => {
     if (!enabled) return;
 
     setLastActiveTime(Date.now());
-    setIsIdle(false);
+    setIsIdle((wasIdle) => (wasIdle ? false : wasIdle));
 
     if (timerRef.current) {
       clearTimeout(timerRef.current);
@@ -29,9 +36,9 @@ export function useIdleTimer({
 
     timerRef.current = setTimeout(() => {
       setIsIdle(true);
-      onIdle();
+      onIdleRef.current();
     }, timeoutMs);
-  }, [enabled, timeoutMs, onIdle]);
+  }, [enabled, timeoutMs]);
 
   useEffect(() => {
     if (!enabled) {

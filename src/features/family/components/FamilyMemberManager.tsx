@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { Users, Plus, Trash2, Heart, CheckCircle2, AlertCircle } from 'lucide-react';
 import { FamilyMember } from '../../records/types/data-model';
 import {
@@ -35,11 +35,7 @@ export const FamilyMemberManager: React.FC<FamilyMemberManagerProps> = ({
   const [phone, setPhone] = useState('');
   const [consentGranted, setConsentGranted] = useState(false);
 
-  useEffect(() => {
-    loadMembers();
-  }, [hospitalId, patientId]);
-
-  const loadMembers = async () => {
+  const loadMembers = useCallback(async () => {
     setIsLoading(true);
     try {
       const data = await fetchFamilyMembers(hospitalId, patientId);
@@ -49,7 +45,11 @@ export const FamilyMemberManager: React.FC<FamilyMemberManagerProps> = ({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [hospitalId, patientId]);
+
+  useEffect(() => {
+    void loadMembers();
+  }, [loadMembers]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,7 +228,9 @@ export const FamilyMemberManager: React.FC<FamilyMemberManagerProps> = ({
               </label>
               <select
                 value={relationship}
-                onChange={(e) => setRelationship(e.target.value as any)}
+                onChange={(e) =>
+                  setRelationship(e.target.value as 'spouse' | 'child' | 'parent' | 'sibling' | 'other')
+                }
                 className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500"
               >
                 <option value="spouse">Spouse</option>

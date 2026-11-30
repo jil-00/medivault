@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useHospital } from '../../../contexts/HospitalContext';
 import { useAuth } from '../../../contexts/AuthContext';
-import { Department, Doctor, Slot, FamilyMember } from '../../records/types/data-model';
+import { Appointment, Department, Doctor, Slot, FamilyMember } from '../../records/types/data-model';
 import { fetchDepartments, fetchDoctors } from '../../admin/services/adminService';
 import {
   fetchAvailableSlots,
@@ -25,6 +25,7 @@ import {
   fetchMyDoctors,
 } from '../services/bookingService';
 import { fetchFamilyMembers } from '../../family/services/familyService';
+import { toUserMessage } from '../../../lib/errors';
 import { FamilyMemberManager } from '../../family/components/FamilyMemberManager';
 
 export const BookingPage: React.FC = () => {
@@ -64,16 +65,12 @@ export const BookingPage: React.FC = () => {
   // Submission & Confirmation
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successBooking, setSuccessBooking] = useState<any | null>(null);
+  const [successBooking, setSuccessBooking] = useState<Appointment | null>(null);
   const [activeBookingsCount, setActiveBookingsCount] = useState(0);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
 
   // 1. Initial Load: Departments, Doctors, My Doctors, Dependents
-  useEffect(() => {
-    loadInitialData();
-  }, [activeHospitalId, user]);
-
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     const [deptList, docList] = await Promise.all([
       fetchDepartments(activeHospitalId),
       fetchDoctors(activeHospitalId),
@@ -82,11 +79,7 @@ export const BookingPage: React.FC = () => {
     setDoctors(docList);
 
     // Pre-fill department from query or first item
-    if (paramDeptId) {
-      setSelectedDeptId(paramDeptId);
-    } else if (deptList.length > 0 && !selectedDeptId) {
-      setSelectedDeptId(deptList[0]?.id || '');
-    }
+    setSelectedDeptId((current) => paramDeptId || current || deptList[0]?.id || '');
 
     if (paramDoctorId) {
       setSelectedDoctorId(paramDoctorId);
@@ -107,7 +100,11 @@ export const BookingPage: React.FC = () => {
       const active = appts.filter((a) => a.status === 'booked' || a.status === 'checkedIn');
       setActiveBookingsCount(active.length);
     }
-  };
+  }, [activeHospitalId, paramDeptId, paramDoctorId, user]);
+
+  useEffect(() => {
+    void loadInitialData();
+  }, [loadInitialData]);
 
   // 2. Filter Doctors by Selected Department
   const filteredDoctors = selectedDeptId
@@ -122,29 +119,28 @@ export const BookingPage: React.FC = () => {
         setSelectedDoctorId(docsInDept[0]?.id || '');
       }
     }
-  }, [selectedDeptId, doctors]);
+  }, [selectedDeptId, doctors, paramDoctorId, selectedDoctorId]);
 
   // 3. Load Slots on Doctor/Date change
+  const loadSlots = useCallback(
+    async (docId: string, dateStr: string) => {
+      setIsLoadingSlots(true);
+      try {
+        const slots = await fetchAvailableSlots(activeHospitalId, docId, dateStr);
+        setAvailableSlots(slots);
+        setSelectedSlotId(slots[0]?.id || '');
+      } finally {
+        setIsLoadingSlots(false);
+      }
+    },
+    [activeHospitalId]
+  );
+
   useEffect(() => {
     if (selectedDoctorId && selectedDate) {
-      loadSlots(selectedDoctorId, selectedDate);
+      void loadSlots(selectedDoctorId, selectedDate);
     }
-  }, [selectedDoctorId, selectedDate, activeHospitalId]);
-
-  const loadSlots = async (docId: string, dateStr: string) => {
-    setIsLoadingSlots(true);
-    try {
-      const slots = await fetchAvailableSlots(activeHospitalId, docId, dateStr);
-      setAvailableSlots(slots);
-      if (slots.length > 0) {
-        setSelectedSlotId(slots[0]?.id || '');
-      } else {
-        setSelectedSlotId('');
-      }
-    } finally {
-      setIsLoadingSlots(false);
-    }
-  };
+  }, [selectedDoctorId, selectedDate, loadSlots]);
 
   const selectedDoctor = doctors.find((d) => d.id === selectedDoctorId);
   const selectedSlot = availableSlots.find((s) => s.id === selectedSlotId);
@@ -197,8 +193,8 @@ export const BookingPage: React.FC = () => {
 
       setSuccessBooking(appointment);
       setActiveBookingsCount((prev) => prev + 1);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Failed to book appointment. Please try again.');
+    } catch (err) {
+      setErrorMessage(toUserMessage(err, 'Failed to book appointment. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
