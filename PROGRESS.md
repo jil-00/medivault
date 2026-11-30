@@ -10,8 +10,8 @@ Last updated: 2026-11-30 (browser + rules verification pass; statuses below refl
 |---|---|---|
 | Typecheck (app) | `npx tsc --noEmit -p tsconfig.app.json` | Passing (exit 0) |
 | Typecheck (functions) | `npx tsc --noEmit -p functions/tsconfig.json` | Passing (exit 0) |
-| Unit tests | `npx vitest run` | 78/78 passing, 10 files |
-| Rules tests | `npx vitest run --config vitest.rules.config.ts` | 25/25 passing against the Firestore emulator, including per-hospital profile isolation (2026-11-30) |
+| Unit tests | `npx vitest run` | 79/79 passing, 10 files |
+| Rules tests | `npx vitest run --config vitest.rules.config.ts` | 28/28 passing against the Firestore emulator, including per-hospital profile and patient-record isolation (2026-11-30) |
 | Lint | `npm run lint` | 0 errors, 0 warnings |
 | Production build | `npm run build` | Passing; PWA service worker + manifest generated (12 precache entries). Warns about a 1.66 MB main chunk. |
 | Booking end-to-end | `npm run test:booking:e2e` | 17/17 passing against the real callable (emulators required; last run 2026-11-30) |
@@ -32,9 +32,9 @@ Last updated: 2026-11-30 (browser + rules verification pass; statuses below refl
 |---|---|---|
 | 0 Project rules | Done | `GEMINI.md` with scope, RBAC and isolation rules |
 | 1 Scaffold | Done | React 19 + Vite + TS strict, emulators, `npm run dev`, i18n bootstrap, CSP + security headers, `PROGRESS.md`, `docs/data-model.md` |
-| 2 Tenants & branding | Done | Seeded hospitals, `HospitalProvider`, `/h/:slug` routes, per-tenant branding + emergency notice; tenant isolation covered by `hospital.test.tsx` and the rules suite |
+| 2 Tenants & branding | Done | Seeded hospitals, `HospitalProvider`, `/h/:slug` routes, per-tenant branding + emergency notice; staff are pinned to their hospital claim, while a patient account may open any hospital and read only its own records; tenant isolation covered by `hospital.test.tsx`, `auth.test.tsx` and the rules suite |
 | 3 Login & roles | **Partial** | Real Firebase sign-in with custom claims, 15-minute staff idle auto-lock, `ProtectedRoute` role + tenant guard, all four personas sign into seeded accounts. Remaining: real phone OTP and real TOTP verification (both still mocked). |
-| 4 Data model & rules | Done | Collections documented in `docs/data-model.md`; rules cover hospitals, users, patients, appointments, visits, prescriptions, documents, share tokens, payments, ratings, audit logs; 25/25 rules tests pass, including two-hospital profile isolation. No `cases` care-team model. |
+| 4 Data model & rules | Done | Collections documented in `docs/data-model.md`; rules cover hospitals, users, patients, appointments, visits, prescriptions, documents, share tokens, payments, ratings, audit logs; 28/28 rules tests pass, including two-hospital profile and patient-record isolation. No `cases` care-team model. |
 | 5 Admin setup | Done | Departments, doctors, schedules, breaks, leave days and doctor languages all persist; `generateDoctorSlots` honours `leaveDays` |
 | 6 Slots & booking | Done | UTC-correct slots (09:00 IST → 03:30Z), break/leave/blackout exclusion, chunked seeding, transactional booking, reschedule and 2-hour cancellation policy under test |
 | 7 Patient booking | Done | `BookingPage` + `MyAppointmentsPage`, idempotency/safety tests, 17/17 e2e booking checks |
@@ -50,7 +50,7 @@ Last updated: 2026-11-30 (browser + rules verification pass; statuses below refl
 | 17 PWA | Done | `vite-plugin-pwa` app-shell precache (no PHI caching), manifest/icons, `autoUpdate` registration in production builds only |
 | 18 Privacy / DPDP | Partial | Consent modal, consent timestamp, audit-log model with server-only rules, client-callable audit writer. No data-export/erasure workflow. |
 | 19 Security hardening | Partial | CSP, HSTS, frame/nosniff/referrer/permissions headers, strict Firestore + Storage rules, claims RBAC, idle lock, document share tokens. App Check not enabled (needs console registration). |
-| 20 Tests | Partial | 78 unit tests in 10 files, 25 rules tests, 17 booking e2e checks. No Playwright browser e2e. |
+| 20 Tests | Partial | 79 unit tests in 10 files, 28 rules tests, 17 booking e2e checks. No Playwright browser e2e. |
 | 21 Deployment | Not started | Blocked: no Firebase project credentials/login on this machine |
 | 22 Launch check | Not started | Blocked by 21 |
 | 23 Super admin console | **Partial** | `/super-admin` route with cross-tenant hospital list and aggregate counts, guarded by the `superAdmin` claim. No seeded super-admin account, so the screen was not exercised in the browser. |

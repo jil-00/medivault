@@ -246,4 +246,53 @@ describe('ProtectedRoute Role & Tenant Guard', () => {
     expect(await screen.findByText('Cross-Tenant Access Forbidden')).toBeInTheDocument();
     expect(screen.queryByText('Apollo Clinical Records')).not.toBeInTheDocument();
   });
+
+  it("allows a patient to open a second hospital's workspace", async () => {
+    const queryClient = createTestQueryClient();
+    const PatientComponent = () => {
+      const { simulateRole } = useAuth();
+      const navigate = useNavigate();
+      return (
+        <div>
+          <button
+            onClick={() => {
+              simulateRole('patient', 'hosp_apollo_01');
+              navigate('/h/metro-care/records');
+            }}
+            data-testid="login-patient"
+          >
+            Simulate Patient
+          </button>
+          <Routes>
+            <Route
+              path="/h/:hospitalSlug/records"
+              element={
+                <HospitalProvider>
+                  <ProtectedRoute allowedRoles={['patient']}>
+                    <div>Metro Patient Records</div>
+                  </ProtectedRoute>
+                </HospitalProvider>
+              }
+            />
+            <Route path="/h/:hospitalSlug/auth" element={<div>Auth Page</div>} />
+          </Routes>
+        </div>
+      );
+    };
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/h/metro-care/records']}>
+            <PatientComponent />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+
+    screen.getByTestId('login-patient').click();
+
+    expect(await screen.findByText('Metro Patient Records')).toBeInTheDocument();
+    expect(screen.queryByText('Cross-Tenant Access Forbidden')).not.toBeInTheDocument();
+  });
 });

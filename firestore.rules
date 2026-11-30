@@ -41,6 +41,12 @@ service cloud.firestore {
       );
     }
 
+    // A patient's clinical records belong to the person, not to the hospital
+    // their token's home hospitalId names, so ownership is checked by uid alone.
+    function isPatientOwner(patientId) {
+      return isSignedIn() && request.auth.uid == patientId;
+    }
+
     function isAttendingDoctor(docDoctorId) {
       return isSignedIn() && (
         isSuperAdmin() ||
@@ -141,32 +147,35 @@ service cloud.firestore {
     // 6. Appointments (Strictly isolated by hospitalId and patient/doctor/staff)
     match /appointments/{appointmentId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isAttendingDoctor(resource.data.doctorId) ||
-          hasRole('receptionist') ||
-          hasRole('hospitalAdmin')
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            isAttendingDoctor(resource.data.doctorId) ||
+            hasRole('receptionist') ||
+            hasRole('hospitalAdmin')
+          ))
         )
       );
 
       allow create: if isSuperAdmin() || (
-        request.resource.data.hospitalId != null &&
-        isTenantUser(request.resource.data.hospitalId) && (
-          request.auth.uid == request.resource.data.patientId ||
-          hasRole('receptionist') ||
-          hasRole('hospitalAdmin')
+        request.resource.data.hospitalId != null && (
+          isPatientOwner(request.resource.data.patientId) ||
+          (isTenantUser(request.resource.data.hospitalId) && (
+            hasRole('receptionist') ||
+            hasRole('hospitalAdmin')
+          ))
         )
       );
 
       allow update: if isSuperAdmin() || (
         resource != null &&
-        isTenantUser(resource.data.hospitalId) &&
         request.resource.data.hospitalId == resource.data.hospitalId && (
-          request.auth.uid == resource.data.patientId ||
-          isAttendingDoctor(resource.data.doctorId) ||
-          hasRole('receptionist') ||
-          hasRole('hospitalAdmin')
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            isAttendingDoctor(resource.data.doctorId) ||
+            hasRole('receptionist') ||
+            hasRole('hospitalAdmin')
+          ))
         )
       );
 
@@ -176,11 +185,12 @@ service cloud.firestore {
     // 7. Clinical Visits (Confidential notes - Receptionists DENIED)
     match /visits/{visitId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isAttendingDoctor(resource.data.doctorId) ||
-          isHospitalAdmin(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            isAttendingDoctor(resource.data.doctorId) ||
+            isHospitalAdmin(resource.data.hospitalId)
+          ))
         )
       );
 
@@ -198,11 +208,12 @@ service cloud.firestore {
     // 8. Prescriptions (Medications - Receptionists DENIED)
     match /prescriptions/{prescriptionId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isAttendingDoctor(resource.data.doctorId) ||
-          isHospitalAdmin(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            isAttendingDoctor(resource.data.doctorId) ||
+            isHospitalAdmin(resource.data.hospitalId)
+          ))
         )
       );
 
@@ -220,11 +231,12 @@ service cloud.firestore {
     // 9. Lab Reports (Diagnostic data - Receptionists DENIED)
     match /labReports/{reportId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isAttendingDoctor(resource.data.doctorId) ||
-          isHospitalAdmin(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            isAttendingDoctor(resource.data.doctorId) ||
+            isHospitalAdmin(resource.data.hospitalId)
+          ))
         )
       );
 
@@ -242,26 +254,27 @@ service cloud.firestore {
     // 9b. Patient documents (uploaded PDFs / scans, metadata only)
     match /documents/{documentId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isHospitalStaff(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalStaff(resource.data.hospitalId))
         )
       );
 
       allow create: if isSuperAdmin() || (
         request.resource.data.hospitalId != null &&
-        isTenantUser(request.resource.data.hospitalId) &&
         (
-          request.auth.uid == request.resource.data.patientId ||
-          isHospitalStaff(request.resource.data.hospitalId)
+          isPatientOwner(request.resource.data.patientId) ||
+          (isTenantUser(request.resource.data.hospitalId) &&
+            isHospitalStaff(request.resource.data.hospitalId))
         )
       );
 
       allow delete: if isSuperAdmin() || (
         resource != null &&
-        isTenantUser(resource.data.hospitalId) &&
-        (request.auth.uid == resource.data.patientId || isHospitalAdmin(resource.data.hospitalId))
+        (isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalAdmin(resource.data.hospitalId)))
       );
     }
 
@@ -278,11 +291,12 @@ service cloud.firestore {
     // 10. Follow-Ups
     match /followUps/{followUpId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isAttendingDoctor(resource.data.doctorId) ||
-          isHospitalStaff(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            isAttendingDoctor(resource.data.doctorId) ||
+            isHospitalStaff(resource.data.hospitalId)
+          ))
         )
       );
 
@@ -300,10 +314,10 @@ service cloud.firestore {
     // 11. Reminders
     match /reminders/{reminderId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isHospitalStaff(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalStaff(resource.data.hospitalId))
         )
       );
       allow write: if isSuperAdmin() || (
@@ -315,26 +329,26 @@ service cloud.firestore {
     // 12. Waitlist
     match /waitlist/{waitlistId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isHospitalStaff(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalStaff(resource.data.hospitalId))
         )
       );
 
       allow create: if isSuperAdmin() || (
-        request.resource.data.hospitalId != null &&
-        isTenantUser(request.resource.data.hospitalId) && (
-          request.auth.uid == request.resource.data.patientId ||
-          isHospitalStaff(request.resource.data.hospitalId)
+        request.resource.data.hospitalId != null && (
+          isPatientOwner(request.resource.data.patientId) ||
+          (isTenantUser(request.resource.data.hospitalId) &&
+            isHospitalStaff(request.resource.data.hospitalId))
         )
       );
 
       allow update, delete: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isHospitalStaff(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalStaff(resource.data.hospitalId))
         )
       );
     }
@@ -342,34 +356,33 @@ service cloud.firestore {
     // 13. Family Members (Dependents)
     match /familyMembers/{memberId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.primaryPatientId ||
-          isHospitalStaff(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.primaryPatientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalStaff(resource.data.hospitalId))
         )
       );
 
       allow create, update: if isSuperAdmin() || (
         request.resource.data.hospitalId != null &&
-        isTenantUser(request.resource.data.hospitalId) &&
-        request.auth.uid == request.resource.data.primaryPatientId
+        isPatientOwner(request.resource.data.primaryPatientId)
       );
 
       allow delete: if isSuperAdmin() || (
         resource != null &&
-        isTenantUser(resource.data.hospitalId) &&
-        request.auth.uid == resource.data.primaryPatientId
+        isPatientOwner(resource.data.primaryPatientId)
       );
     }
 
     // 14. Payments (Billing & Invoices)
     match /payments/{paymentId} {
       allow read: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          hasRole('receptionist') ||
-          hasRole('hospitalAdmin')
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) && (
+            hasRole('receptionist') ||
+            hasRole('hospitalAdmin')
+          ))
         )
       );
 
@@ -385,24 +398,23 @@ service cloud.firestore {
     // 15. Ratings (Patient reviews)
     match /ratings/{ratingId} {
       allow read: if (resource != null && resource.data.isPublic == true) || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isHospitalAdmin(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalAdmin(resource.data.hospitalId))
         )
       );
 
       allow create: if isSuperAdmin() || (
         request.resource.data.hospitalId != null &&
-        isTenantUser(request.resource.data.hospitalId) &&
-        request.auth.uid == request.resource.data.patientId
+        isPatientOwner(request.resource.data.patientId)
       );
 
       allow update: if isSuperAdmin() || (
-        resource != null &&
-        isTenantUser(resource.data.hospitalId) && (
-          request.auth.uid == resource.data.patientId ||
-          isHospitalAdmin(resource.data.hospitalId)
+        resource != null && (
+          isPatientOwner(resource.data.patientId) ||
+          (isTenantUser(resource.data.hospitalId) &&
+            isHospitalAdmin(resource.data.hospitalId))
         )
       );
 
@@ -413,14 +425,12 @@ service cloud.firestore {
     match /notifications/{notificationId} {
       allow read: if isSuperAdmin() || (
         resource != null &&
-        isTenantUser(resource.data.hospitalId) &&
-        request.auth.uid == resource.data.recipientUid
+        isPatientOwner(resource.data.recipientUid)
       );
 
       allow update: if isSuperAdmin() || (
         resource != null &&
-        isTenantUser(resource.data.hospitalId) &&
-        request.auth.uid == resource.data.recipientUid
+        isPatientOwner(resource.data.recipientUid)
       );
 
       allow create: if isSuperAdmin() || (

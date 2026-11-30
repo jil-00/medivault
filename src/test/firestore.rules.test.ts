@@ -464,7 +464,88 @@ describe('Firestore Multi-Tenant & RBAC Security Rules', () => {
   });
 
   // =========================================================================
-  // 6. PER-HOSPITAL PATIENT PROFILES (one person, two tenants)
+  // 6. SAME PATIENT ACCOUNT ACROSS TWO HOSPITALS
+  // =========================================================================
+  describe('Rule: Patient Account Across Hospitals', () => {
+    const patientUid = 'pat_apollo_01'; // token claim still names Apollo only
+
+    beforeEach(async () => {
+      if (!testEnv) return;
+      await testEnv.withSecurityRulesDisabled(async (context) => {
+        const adminDb = context.firestore();
+        await setDoc(doc(adminDb, 'appointments', 'apt_metro_shared'), {
+          id: 'apt_metro_shared',
+          hospitalId: 'hosp_metro_02',
+          appointmentNumber: 'MET-101',
+          patientId: patientUid,
+          doctorId: 'dr_metro_01',
+          departmentId: 'dept_neuro',
+          slotId: 'slot_metro_01',
+          appointmentDate: '2026-12-02T10:00:00Z',
+          status: 'booked',
+          chiefComplaint: 'Migraine',
+        });
+        await setDoc(doc(adminDb, 'visits', 'visit_metro_shared'), {
+          id: 'visit_metro_shared',
+          hospitalId: 'hosp_metro_02',
+          appointmentId: 'apt_metro_shared',
+          patientId: patientUid,
+          doctorId: 'dr_metro_01',
+          visitDate: '2026-12-02T10:15:00Z',
+          diagnosis: 'Migraine without aura',
+          status: 'completed',
+        });
+        await setDoc(doc(adminDb, 'payments', 'pay_metro_shared'), {
+          id: 'pay_metro_shared',
+          hospitalId: 'hosp_metro_02',
+          patientId: patientUid,
+          appointmentId: 'apt_metro_shared',
+          amount: 800,
+          status: 'success',
+        });
+        await setDoc(doc(adminDb, 'documents', 'doc_metro_shared'), {
+          id: 'doc_metro_shared',
+          hospitalId: 'hosp_metro_02',
+          patientId: patientUid,
+          name: 'Metro discharge summary.pdf',
+        });
+      });
+    });
+
+    it('ALLOWS the patient to read their own second-hospital records despite an Apollo claim', async () => {
+      const db = getDb(patientUid, { role: 'patient', hospitalId: 'hosp_apollo_01' });
+      if (!db) return;
+
+      await assertSucceeds(getDoc(doc(db, 'appointments', 'apt_metro_shared')));
+      await assertSucceeds(getDoc(doc(db, 'visits', 'visit_metro_shared')));
+      await assertSucceeds(getDoc(doc(db, 'payments', 'pay_metro_shared')));
+      await assertSucceeds(getDoc(doc(db, 'documents', 'doc_metro_shared')));
+    });
+
+    it('DENIES the patient another Metro patient\'s records', async () => {
+      const db = getDb(patientUid, { role: 'patient', hospitalId: 'hosp_apollo_01' });
+      if (!db) return;
+
+      await assertFails(getDoc(doc(db, 'appointments', 'apt_metro_02')));
+    });
+
+    it('ALLOWS the patient to create their second-hospital profile', async () => {
+      const db = getDb(patientUid, { role: 'patient', hospitalId: 'hosp_apollo_01' });
+      if (!db) return;
+
+      await assertSucceeds(
+        setDoc(doc(db, 'patients', `hosp_metro_02__${patientUid}`), {
+          uid: patientUid,
+          hospitalId: 'hosp_metro_02',
+          name: 'Ananya Metro',
+          phone: '+919876500002',
+        })
+      );
+    });
+  });
+
+  // =========================================================================
+  // 7. PER-HOSPITAL PATIENT PROFILES (one person, two tenants)
   // =========================================================================
   describe('Rule: Per-Hospital Patient Profiles', () => {
     const patientUid = 'pat_shared_01';

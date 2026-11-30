@@ -33,11 +33,15 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     return <Navigate to={tenantLoginPath} state={{ from: location }} replace />;
   }
 
-  // 2. Cross-Tenant Access Check (SuperAdmin has multi-tenant bypass)
+  // 2. Cross-Tenant Access Check. SuperAdmins roam every tenant, and a patient
+  // is a person rather than a tenant employee: their claim's hospitalId is only
+  // their home hospital, so it must not lock them out of a second hospital's
+  // workspace. Each hospital's profile and records stay isolated by rules.
   const isSuperAdmin = user.role === 'superAdmin';
+  const isPatient = user.role === 'patient';
   const isMatchingTenant = hospital && user.hospitalId === hospital.id;
 
-  if (!isSuperAdmin && hospital && !isMatchingTenant) {
+  if (!isSuperAdmin && !isPatient && hospital && !isMatchingTenant) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[50vh] text-center p-6">
         <div className="w-16 h-16 bg-red-50 text-red-600 rounded-2xl flex items-center justify-center mb-4">
